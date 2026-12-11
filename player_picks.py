@@ -14,7 +14,7 @@ SEASON = "2026"
 SAFETY = 25
 SPORT = "americanfootball_nfl"
 BOOKS = "draftkings,fanduel"
-MARKETS = "player_pass_yds,player_rush_yds,player_receptionseiving_yds,player_receptions"
+MARKETS = "player_pass_yds,player_rush_yds,player_receiving_yds,player_receptions"
 
 # (display name, ESPN search name, markets)
 WATCHLIST = [
@@ -22,23 +22,23 @@ WATCHLIST = [
     ("Jalen Hurts",       "Jalen Hurts",       ["player_rush_yds"]),
     ("Josh Allen",        "Josh Allen",        ["player_rush_yds"]),
     ("Lamar Jackson",     "Lamar Jackson",     ["player_rush_yds"]),
-    ("Justin Jefferson",  "Justin Jefferson",  ["player_receptionseiving_yds", "player_receptions"]),
-    ("Ja'Marr Chase",     "JaMarr Chase",      ["player_receptionseiving_yds", "player_receptions"]),
-    ("CeeDee Lamb",       "Ceedee Lamb",       ["player_receptionseiving_yds", "player_receptions"]),
-    ("Amon-Ra St. Brown", "Amon-Ra St. Brown", ["player_receptionseiving_yds", "player_receptions"]),
+    ("Justin Jefferson",  "Justin Jefferson",  ["player_receiving_yds", "player_receptions"]),
+    ("Ja'Marr Chase",     "JaMarr Chase",      ["player_receiving_yds", "player_receptions"]),
+    ("CeeDee Lamb",       "Ceedee Lamb",       ["player_receiving_yds", "player_receptions"]),
+    ("Amon-Ra St. Brown", "Amon-Ra St. Brown", ["player_receiving_yds", "player_receptions"]),
     ("Breece Hall",       "Breece Hall",       ["player_rush_yds", "player_receptions"]),
     ("Bijan Robinson",    "Bijan Robinson",    ["player_rush_yds", "player_receptions"]),
     ("James Cook",        "James Cook",        ["player_rush_yds", "player_receptions"]),
-    ("Puka Nacua",        "Puka Nacua",        ["player_receptionseiving_yds", "player_receptions"]),
+    ("Puka Nacua",        "Puka Nacua",        ["player_receiving_yds", "player_receptions"]),
 ]
 
 MARKET_LABEL = {
     "player_pass_yds": "Pass Yds", "player_rush_yds": "Rush Yds",
-    "player_receptionseiving_yds": "Rec Yds", "player_receptions": "Receptions",
+    "player_receiving_yds": "Rec Yds", "player_receptions": "Receptions",
 }
 STAT_KEY = {
     "player_pass_yds": "passYds", "player_rush_yds": "rushYds",
-    "player_receptionseiving_yds": "recYds", "player_receptions": "rec",
+    "player_receiving_yds": "recYds", "player_receptions": "rec",
 }
 
 def save(name, obj):
@@ -99,7 +99,7 @@ def collect_lines():
         for bk in r.json():
             for mkt in bk.get("markets", []):
                 for o in mkt.get("outcomes", []):
-                    if o.get("point") is None:
+                    if o.get("point") is None or o.get("price") is None:
                         continue
                     k = (mkt.get("key"), (o.get("name") or "").lower())
                     if k not in lines or o["price"] > lines[k]["price"]:
@@ -108,7 +108,7 @@ def collect_lines():
         if 0 <= rem < SAFETY:
             print(" quota guard: %d remaining" % rem)
             break
-    return lines, remaining(r)
+    return lines, remaining(r) if r else -1
 
 def espn_id(name):
     r = get("https://sports.core.api.espn.com/v2/sports/football/leagues/nfl/athletes",
