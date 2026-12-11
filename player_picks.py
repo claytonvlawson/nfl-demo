@@ -53,7 +53,7 @@ def get(url, **kw):
             r = S.get(url, timeout=30, **kw)
             if r.status_code == 200:
                 return r
-            print(" %s -> HTTP %s" % (url, r.status_code))
+            print(" %s -> HTTP %s: %s" % (url, r.status_code, r.text[:200]))
         except requests.RequestException as e:
             print(" %s -> %s" % (url, e))
         time.sleep(2 * (a + 1))
