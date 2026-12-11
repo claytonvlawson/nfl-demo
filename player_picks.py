@@ -96,7 +96,12 @@ def collect_lines():
             break
         if not r:
             continue
-        for bk in r.json():
+        data = r.json()
+        if not isinstance(data, list):
+            continue
+        for bk in data:
+            if not isinstance(bk, dict):
+                continue
             for mkt in bk.get("markets", []):
                 for o in mkt.get("outcomes", []):
                     if o.get("point") is None or o.get("price") is None:
