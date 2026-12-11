@@ -14,7 +14,7 @@ SEASON = "2026"
 SAFETY = 25
 SPORT = "americanfootball_nfl"
 BOOKS = "draftkings,fanduel"
-MARKETS = "player_pass_yds,player_rush_yds,player_receiving_yds,player_rec"
+MARKETS = "player_pass_yds,player_rush_yds,player_receptionseiving_yds,player_receptions"
 
 # (display name, ESPN search name, markets)
 WATCHLIST = [
@@ -22,23 +22,23 @@ WATCHLIST = [
     ("Jalen Hurts",       "Jalen Hurts",       ["player_rush_yds"]),
     ("Josh Allen",        "Josh Allen",        ["player_rush_yds"]),
     ("Lamar Jackson",     "Lamar Jackson",     ["player_rush_yds"]),
-    ("Justin Jefferson",  "Justin Jefferson",  ["player_receiving_yds", "player_rec"]),
-    ("Ja'Marr Chase",     "JaMarr Chase",      ["player_receiving_yds", "player_rec"]),
-    ("CeeDee Lamb",       "Ceedee Lamb",       ["player_receiving_yds", "player_rec"]),
-    ("Amon-Ra St. Brown", "Amon-Ra St. Brown", ["player_receiving_yds", "player_rec"]),
-    ("Breece Hall",       "Breece Hall",       ["player_rush_yds", "player_rec"]),
-    ("Bijan Robinson",    "Bijan Robinson",    ["player_rush_yds", "player_rec"]),
-    ("James Cook",        "James Cook",        ["player_rush_yds", "player_rec"]),
-    ("Puka Nacua",        "Puka Nacua",        ["player_receiving_yds", "player_rec"]),
+    ("Justin Jefferson",  "Justin Jefferson",  ["player_receptionseiving_yds", "player_receptions"]),
+    ("Ja'Marr Chase",     "JaMarr Chase",      ["player_receptionseiving_yds", "player_receptions"]),
+    ("CeeDee Lamb",       "Ceedee Lamb",       ["player_receptionseiving_yds", "player_receptions"]),
+    ("Amon-Ra St. Brown", "Amon-Ra St. Brown", ["player_receptionseiving_yds", "player_receptions"]),
+    ("Breece Hall",       "Breece Hall",       ["player_rush_yds", "player_receptions"]),
+    ("Bijan Robinson",    "Bijan Robinson",    ["player_rush_yds", "player_receptions"]),
+    ("James Cook",        "James Cook",        ["player_rush_yds", "player_receptions"]),
+    ("Puka Nacua",        "Puka Nacua",        ["player_receptionseiving_yds", "player_receptions"]),
 ]
 
 MARKET_LABEL = {
     "player_pass_yds": "Pass Yds", "player_rush_yds": "Rush Yds",
-    "player_receiving_yds": "Rec Yds", "player_rec": "Receptions",
+    "player_receptionseiving_yds": "Rec Yds", "player_receptions": "Receptions",
 }
 STAT_KEY = {
     "player_pass_yds": "passYds", "player_rush_yds": "rushYds",
-    "player_receiving_yds": "recYds", "player_rec": "rec",
+    "player_receptionseiving_yds": "recYds", "player_receptions": "rec",
 }
 
 def save(name, obj):
@@ -72,10 +72,28 @@ def collect_lines():
         return {}, -1
     events = r.json()
     lines = {}
+    markets = MARKETS.split(",")
     for ev in events:
-        r = get("https://api.the-odds-api.com/v4/sports/%s/events/%s/odds" % (SPORT, ev.get("id")),
-                params={"apiKey": KEY, "regions": "us", "markets": MARKETS,
-                        "bookmakers": BOOKS, "oddsFormat": "decimal"})
+        url = "https://api.the-odds-api.com/v4/sports/%s/events/%s/odds" % (SPORT, ev.get("id"))
+        params = {"apiKey": KEY, "regions": "us", "markets": ",".join(markets),
+                  "bookmakers": BOOKS, "oddsFormat": "decimal"}
+        r = None
+        for _ in range(5):
+            try:
+                resp = S.get(url, params=params, timeout=30)
+            except requests.RequestException:
+                break
+            if resp.status_code == 200:
+                r = resp
+                break
+            if resp.status_code == 422 and "Invalid markets" in resp.text:
+                bad = resp.text.split("Invalid markets:")[1].split('"')[0].split(",")
+                bad = [m.strip() for m in bad if m.strip() in markets]
+                if bad:
+                    markets = [m for m in markets if m not in bad]
+                    print(" dropped invalid market(s): %s" % ", ".join(bad))
+                    continue
+            break
         if not r:
             continue
         for bk in r.json():
