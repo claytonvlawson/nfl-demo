@@ -99,7 +99,10 @@ def collect_lines():
             continue
         data = r.json()
         print(" ev %s: type=%s" % (str(ev.get("id",""))[:8], type(data).__name__))
+        if isinstance(data, dict) and "markets" in data:
+            data = [data]
         if not isinstance(data, list):
+            print(" ev %s DICT: %s" % (str(ev.get("id",""))[:8], str(data)[:200]))
             continue
         print(" ev %s: %d books" % (str(ev.get("id",""))[:8], len(data)))
         for bk in data:
