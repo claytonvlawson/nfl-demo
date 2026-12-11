@@ -99,6 +99,7 @@ def collect_lines():
         data = r.json()
         if not isinstance(data, list):
             continue
+        print(" ev %s: %d books" % (str(ev.get("id",""))[:8], len(data)))
         for bk in data:
             if not isinstance(bk, dict):
                 continue
