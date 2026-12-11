@@ -95,8 +95,10 @@ def collect_lines():
                     continue
             break
         if not r:
+            print(" ev %s: no response" % str(ev.get("id",""))[:8])
             continue
         data = r.json()
+        print(" ev %s: type=%s" % (str(ev.get("id",""))[:8], type(data).__name__))
         if not isinstance(data, list):
             continue
         print(" ev %s: %d books" % (str(ev.get("id",""))[:8], len(data)))
