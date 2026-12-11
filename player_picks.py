@@ -14,7 +14,7 @@ SEASON = "2026"
 SAFETY = 25
 SPORT = "americanfootball_nfl"
 BOOKS = "draftkings,fanduel"
-MARKETS = "player_pass_yds,player_rush_yds,player_receiving_yds,player_receptions"
+MARKETS = "player_pass_yds,player_rush_yds,player_receiving_yds,player_rec"
 
 # (display name, ESPN search name, markets)
 WATCHLIST = [
@@ -22,23 +22,23 @@ WATCHLIST = [
     ("Jalen Hurts",       "Jalen Hurts",       ["player_rush_yds"]),
     ("Josh Allen",        "Josh Allen",        ["player_rush_yds"]),
     ("Lamar Jackson",     "Lamar Jackson",     ["player_rush_yds"]),
-    ("Justin Jefferson",  "Justin Jefferson",  ["player_receiving_yds", "player_receptions"]),
-    ("Ja'Marr Chase",     "JaMarr Chase",      ["player_receiving_yds", "player_receptions"]),
-    ("CeeDee Lamb",       "Ceedee Lamb",       ["player_receiving_yds", "player_receptions"]),
-    ("Amon-Ra St. Brown", "Amon-Ra St. Brown", ["player_receiving_yds", "player_receptions"]),
-    ("Breece Hall",       "Breece Hall",       ["player_rush_yds", "player_receptions"]),
-    ("Bijan Robinson",    "Bijan Robinson",    ["player_rush_yds", "player_receptions"]),
-    ("James Cook",        "James Cook",        ["player_rush_yds", "player_receptions"]),
-    ("Puka Nacua",        "Puka Nacua",        ["player_receiving_yds", "player_receptions"]),
+    ("Justin Jefferson",  "Justin Jefferson",  ["player_receiving_yds", "player_rec"]),
+    ("Ja'Marr Chase",     "JaMarr Chase",      ["player_receiving_yds", "player_rec"]),
+    ("CeeDee Lamb",       "Ceedee Lamb",       ["player_receiving_yds", "player_rec"]),
+    ("Amon-Ra St. Brown", "Amon-Ra St. Brown", ["player_receiving_yds", "player_rec"]),
+    ("Breece Hall",       "Breece Hall",       ["player_rush_yds", "player_rec"]),
+    ("Bijan Robinson",    "Bijan Robinson",    ["player_rush_yds", "player_rec"]),
+    ("James Cook",        "James Cook",        ["player_rush_yds", "player_rec"]),
+    ("Puka Nacua",        "Puka Nacua",        ["player_receiving_yds", "player_rec"]),
 ]
 
 MARKET_LABEL = {
     "player_pass_yds": "Pass Yds", "player_rush_yds": "Rush Yds",
-    "player_receiving_yds": "Rec Yds", "player_receptions": "Receptions",
+    "player_receiving_yds": "Rec Yds", "player_rec": "Receptions",
 }
 STAT_KEY = {
     "player_pass_yds": "passYds", "player_rush_yds": "rushYds",
-    "player_receiving_yds": "recYds", "player_receptions": "rec",
+    "player_receiving_yds": "recYds", "player_rec": "rec",
 }
 
 def save(name, obj):
