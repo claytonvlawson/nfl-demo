@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Player prop picks - recency-weighted past performance vs. current lines.
-Writes data/picks.json. Quota-aware: stops when The Odds API remaining < SAFETY."""
+Lines come from The Odds API event-odds endpoint (player props per game).
+Writes data/picks.json."""
 import json, os, math, time, statistics, datetime
 import requests
 
@@ -10,36 +11,34 @@ S = requests.Session()
 S.headers.update({"User-Agent": "Mozilla/5.0 (nfl-demo picks)"})
 KEY = os.environ.get("ODDS_API_KEY", "")
 SEASON = "2026"
-SAFETY = 40
+SAFETY = 25
+SPORT = "americanfootball_nfl"
 BOOKS = "draftkings,fanduel"
+MARKETS = "player_pass_yds,player_rush_yds,player_receiving_yds,player_receptions"
 
-# (display name, ESPN search name, markets to price)
+# (display name, ESPN search name, markets)
 WATCHLIST = [
-    ("Patrick Mahomes",   "Patrick Mahomes",   ["passing_yards", "pass_tds"]),
-    ("Jalen Hurts",       "Jalen Hurts",       ["rushing_yards", "rushing_tds"]),
-    ("Josh Allen",        "Josh Allen",        ["rushing_yards", "rushing_tds"]),
-    ("Lamar Jackson",     "Lamar Jackson",     ["rushing_yards", "rushing_tds"]),
-    ("Justin Jefferson",  "Justin Jefferson",  ["receiving_yards", "receptions"]),
-    ("Ja'Marr Chase",     "JaMarr Chase",      ["receiving_yards", "receptions"]),
-    ("CeeDee Lamb",       "Ceedee Lamb",       ["receiving_yards", "receptions"]),
-    ("Amon-Ra St. Brown", "Amon-Ra St. Brown", ["receiving_yards", "receptions"]),
-    ("Breece Hall",       "Breece Hall",       ["rushing_yards", "receptions"]),
-    ("Bijan Robinson",    "Bijan Robinson",    ["rushing_yards", "receptions"]),
-    ("James Cook",        "James Cook",        ["rushing_yards", "receptions"]),
-    ("Puka Nacua",        "Puka Nacua",        ["receiving_yards", "receptions"]),
+    ("Patrick Mahomes",   "Patrick Mahomes",   ["player_pass_yds"]),
+    ("Jalen Hurts",       "Jalen Hurts",       ["player_rush_yds"]),
+    ("Josh Allen",        "Josh Allen",        ["player_rush_yds"]),
+    ("Lamar Jackson",     "Lamar Jackson",     ["player_rush_yds"]),
+    ("Justin Jefferson",  "Justin Jefferson",  ["player_receiving_yds", "player_receptions"]),
+    ("Ja'Marr Chase",     "JaMarr Chase",      ["player_receiving_yds", "player_receptions"]),
+    ("CeeDee Lamb",       "Ceedee Lamb",       ["player_receiving_yds", "player_receptions"]),
+    ("Amon-Ra St. Brown", "Amon-Ra St. Brown", ["player_receiving_yds", "player_receptions"]),
+    ("Breece Hall",       "Breece Hall",       ["player_rush_yds", "player_receptions"]),
+    ("Bijan Robinson",    "Bijan Robinson",    ["player_rush_yds", "player_receptions"]),
+    ("James Cook",        "James Cook",        ["player_rush_yds", "player_receptions"]),
+    ("Puka Nacua",        "Puka Nacua",        ["player_receiving_yds", "player_receptions"]),
 ]
 
 MARKET_LABEL = {
-    "passing_yards": "Pass Yds", "rushing_yards": "Rush Yds",
-    "receiving_yards": "Rec Yds", "receptions": "Receptions",
-    "pass_tds": "Pass TDs", "rushing_tds": "Rush TDs",
-    "receiving_tds": "Rec TDs",
+    "player_pass_yds": "Pass Yds", "player_rush_yds": "Rush Yds",
+    "player_receiving_yds": "Rec Yds", "player_receptions": "Receptions",
 }
 STAT_KEY = {
-    "passing_yards": "passYds", "rushing_yards": "rushYds",
-    "receiving_yards": "recYds", "receptions": "rec",
-    "pass_tds": "passTD", "rushing_tds": "rushTD",
-    "receiving_tds": "recTD",
+    "player_pass_yds": "passYds", "player_rush_yds": "rushYds",
+    "player_receiving_yds": "recYds", "player_receptions": "rec",
 }
 
 def save(name, obj):
@@ -66,19 +65,32 @@ def remaining(r):
     except ValueError:
         return -1
 
-def odds_player_ids():
-    cache = os.path.join(DATA_DIR, "odds_players.json")
-    if os.path.exists(cache):
-        with open(cache) as f:
-            return json.load(f)
-    r = get("https://api.the-odds-api.com/v4/sports/americanfootball_nfl/players/americanfootball_nfl/", params={"apiKey": KEY})
+def collect_lines():
+    """1 events call + 1 event-odds call per game -> {(market, player): best line}"""
+    r = get("https://api.the-odds-api.com/v4/sports/%s/events/" % SPORT, params={"apiKey": KEY})
     if not r:
-        return {}
-    out = {}
-    for p in r.json():
-        out[p.get("full_name", "").lower()] = p.get("id")
-    save("odds_players.json", out)
-    return out
+        return {}, -1
+    events = r.json()
+    lines = {}
+    for ev in events:
+        r = get("https://api.the-odds-api.com/v4/sports/%s/events/%s/odds" % (SPORT, ev.get("id")),
+                params={"apiKey": KEY, "regions": "us", "markets": MARKETS,
+                        "bookmakers": BOOKS, "oddsFormat": "decimal"})
+        if not r:
+            continue
+        for bk in r.json():
+            for mkt in bk.get("markets", []):
+                for o in mkt.get("outcomes", []):
+                    if o.get("point") is None:
+                        continue
+                    k = (mkt.get("key"), (o.get("name") or "").lower())
+                    if k not in lines or o["price"] > lines[k]["price"]:
+                        lines[k] = {"price": o["price"], "book": bk.get("title"), "point": o["point"]}
+        rem = remaining(r)
+        if 0 <= rem < SAFETY:
+            print(" quota guard: %d remaining" % rem)
+            break
+    return lines, remaining(r)
 
 def espn_id(name):
     r = get("https://sports.core.api.espn.com/v2/sports/football/leagues/nfl/athletes",
@@ -120,35 +132,14 @@ def p_over(proj, sd, line):
     z = (proj - line) / sd
     return 0.5 * (1 + math.erf(z / math.sqrt(2)))
 
-def best_line(player_id, market):
-    r = get("https://api.the-odds-api.com/v4/sports/americanfootball_nfl/players/%s/props/%s/odds/" % (player_id, market),
-            params={"apiKey": KEY, "regions": "us", "markets": market, "bookmakers": BOOKS})
-    if not r:
-        return None, -1
-    best = None
-    for bk in r.json():
-        for mkt in bk.get("markets", []):
-            for o in mkt.get("outcomes", []):
-                if o.get("point") is None:
-                    continue
-                if not best or o["price"] > best["price"]:
-                    best = {"price": o["price"], "book": bk.get("title"), "point": o["point"]}
-    return best, remaining(r)
-
 def main():
     if not KEY:
         print("ODDS_API_KEY not set - aborting")
         return
-    ids = odds_player_ids()
+    lines, rem = collect_lines()
+    print(" collected %d player lines, %d calls remaining" % (len(lines), rem))
     picks = []
-    stop = False
     for display, espn_name, markets in WATCHLIST:
-        if stop:
-            break
-        pid = ids.get(espn_name.lower())
-        if not pid:
-            print(" no odds-api id for %s" % display)
-            continue
         eid = espn_id(espn_name)
         if not eid:
             print(" no espn id for %s" % display)
@@ -160,7 +151,7 @@ def main():
             proj, sd, used = project(vals)
             if proj is None:
                 continue
-            best, rem = best_line(pid, market)
+            best = lines.get((market, display.lower()))
             if not best:
                 continue
             line = best["point"]
@@ -177,10 +168,6 @@ def main():
                 "games": len(used), "last5": used,
             })
             print(" %s %s: line %s -> %s P=%.2f edge=%+.2f" % (display, market, line, side, p, edge))
-            if rem >= 0 and rem < SAFETY:
-                print(" quota guard: %d remaining, stopping" % rem)
-                stop = True
-                break
     picks.sort(key=lambda x: x["p_win"] * (1 + max(x["edge"], 0)), reverse=True)
     save("picks.json", {"generated_at": datetime.datetime.utcnow().isoformat() + "Z", "picks": picks})
 
