@@ -71,7 +71,7 @@ def odds_player_ids():
     if os.path.exists(cache):
         with open(cache) as f:
             return json.load(f)
-    r = get("https://api.the-odds-api.com/v4/sports/americanfootball_nfl/players/americanfootball_nfl/")
+    r = get("https://api.the-odds-api.com/v4/sports/americanfootball_nfl/players/americanfootball_nfl/", params={"apiKey": KEY})
     if not r:
         return {}
     out = {}
