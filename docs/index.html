@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NFL Picks</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0d1117; color: #c9d1d9; padding: 2rem; max-width: 900px; margin: 0 auto; }
+    h1 { font-size: 1.5rem; margin-bottom: 0.5rem; color: #58a6ff; }
+    .meta { font-size: 0.85rem; color: #8b949e; margin-bottom: 1.5rem; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th { text-align: left; padding: 0.5rem 0.75rem; border-bottom: 2px solid #30363d; color: #58a6ff; font-weight: 600; }
+    td { padding: 0.5rem 0.75rem; border-bottom: 1px solid #21262d; }
+    tr:hover td { background: #161b22; }
+    .over { color: #3fb950; font-weight: 600; }
+    .under { color: #f85149; font-weight: 600; }
+    .edge { color: #d29922; }
+    .loading { color: #8b949e; padding: 2rem 0; }
+    .error { color: #f85149; padding: 2rem 0; }
+    a { color: #58a6ff; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .footer { margin-top: 2rem; font-size: 0.8rem; color: #484f58; }
+  </style>
+</head>
+<body>
+  <h1>NFL Picks</h1>
+  <div class="meta" id="meta">Loading...</div>
+  <table>
+    <thead>
+      <tr>
+        <th>Player</th>
+        <th>Market</th>
+        <th>Line</th>
+        <th>Proj</th>
+        <th>Pick</th>
+        <th>Edge</th>
+        <th>Games</th>
+      </tr>
+    </thead>
+    <tbody id="body">
+      <tr><td colspan="7" class="loading">Loading picks...</td></tr>
+    </tbody>
+  </table>
+  <div class="footer">
+    Source: <a href="https://github.com/claytonvlawson/nfl-demo">claytonvlawson/nfl-demo</a>
+    · <a href="https://raw.githubusercontent.com/claytonvlawson/nfl-demo/main/data/picks.json">picks.json</a>
+  </div>
+  <script>
+    var URL = "https://raw.githubusercontent.com/claytonvlawson/nfl-demo/main/data/picks.json";
+    fetch(URL)
+      .then(function(r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function(data) {
+        var meta = document.getElementById("meta");
+        var body = document.getElementById("body");
+        var picks = Array.isArray(data) ? data : (data.picks || []);
+        meta.textContent = picks.length + " picks";
+        if (!picks.length) { body.innerHTML = '<tr><td colspan="7" class="loading">No picks.</td></tr>'; return; }
+        body.innerHTML = picks.map(function(p) {
+          var player = p.player || p.display || p.name || "";
+          var market = (p.market || p.mkt || "").replace("player_", "").replace(/_/g, " ");
+          var line = p.line != null ? p.line : (p.point != null ? p.point : "");
+          var proj = p.proj != null ? p.proj : (p.projected != null ? p.projected : "");
+          var pick = p.pick || p.side || "";
+          var side = pick.toLowerCase();
+          var cls = side.indexOf("over") >= 0 ? "over" : side.indexOf("under") >= 0 ? "under" : "";
+          var edge = p.edge != null ? p.edge : (p.p_over != null ? p.p_over : (p.prob != null ? p.prob : null));
+          var edgeStr = edge != null ? (edge * 100).toFixed(1) + "%" : "";
+          var games = p.games != null ? p.games : (p.n != null ? p.n : "");
+          var projStr = typeof proj === "number" ? proj.toFixed(1) : proj;
+          return '<tr>' +
+            '<td>' + player + '</td>' +
+            '<td>' + market + '</td>' +
+            '<td>' + line + '</td>' +
+            '<td>' + projStr + '</td>' +
+            '<td class="' + cls + '">' + pick + '</td>' +
+            '<td class="edge">' + edgeStr + '</td>' +
+            '<td>' + games + '</td>' +
+            '</tr>';
+        }).join("");
+      })
+      .catch(function(err) {
+        document.getElementById("meta").textContent = "Error";
+        document.getElementById("body").innerHTML = '<tr><td colspan="7" class="error">Failed to load: ' + err.message + '</td></tr>';
+      });
+  </script>
+</body>
+</html>
