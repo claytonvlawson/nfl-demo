@@ -26,7 +26,7 @@ S = requests.Session()
 S.headers.update({"User-Agent": "Mozilla/5.0 (nfl-demo picks)"})
 KEY = os.environ.get("ODDS_API_KEY", "")
 SEASON = "2026"
-SAFETY = 25
+SAFETY = 10
 SPORT = "americanfootball_nfl"
 BOOKS = "draftkings,fanduel"
 API = "https://api.the-odds-api.com"
