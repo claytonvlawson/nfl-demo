@@ -1,12 +1,27 @@
 #!/usr/bin/env python3
 """Player prop picks - recency-weighted past performance vs. current lines.
-Lines come from The Odds API event-odds endpoint (player props per game).
-Writes data/picks.json."""
-import json, os, math, time, statistics, datetime
+
+Lines: The Odds API event-odds endpoint. Verified response shape (2026-12-11):
+the endpoint returns the EVENT OBJECT with a nested "bookmakers" array,
+NOT a top-level list of bookmakers. unwrap_bookmakers() handles:
+  [ {...}, {...} ]        -> list of books
+  {"bookmakers": [...]}   -> event wrapper (the actual shape)
+  {"markets": [...]}      -> single bookmaker dict
+  {"message": ...}        -> error / no-odds response
+
+Writes data/odds_players.json (raw lines) and data/picks.json (ranked picks).
+Each file is overwritten ONLY on success, so last-good persists.
+
+Usage:  python3 player_picks.py          # full run
+        python3 player_picks.py probe    # odds only, no ESPN/picks (1 + N calls)
+"""
+import json, os, math, time, statistics, datetime, sys
 import requests
+from espn_gamelog import athlete_id, gamelog_games, build_roster_map
 
 DATA_DIR = "data"
 os.makedirs(DATA_DIR, exist_ok=True)
+
 S = requests.Session()
 S.headers.update({"User-Agent": "Mozilla/5.0 (nfl-demo picks)"})
 KEY = os.environ.get("ODDS_API_KEY", "")
@@ -14,9 +29,13 @@ SEASON = "2026"
 SAFETY = 25
 SPORT = "americanfootball_nfl"
 BOOKS = "draftkings,fanduel"
-MARKETS = "player_pass_yds,player_rush_yds,player_receiving_yds,player_receptions"
+API = "https://api.the-odds-api.com"
+ESPN = "https://sports.core.api.espn.com/v2/sports/football/leagues/nfl"
 
-# (display name, ESPN search name, markets)
+# player_receiving_yds removed from MARKETS (422 INVALID_MARKET).
+# Probe player_rec_yds with the real key; if 200, add it here + WATCHLIST WR rows.
+MARKETS = "player_pass_yds,player_rush_yds,player_receptions"
+
 WATCHLIST = [
     ("Patrick Mahomes",   "Patrick Mahomes",   ["player_pass_yds"]),
     ("Jalen Hurts",       "Jalen Hurts",       ["player_rush_yds"]),
@@ -34,12 +53,13 @@ WATCHLIST = [
 
 MARKET_LABEL = {
     "player_pass_yds": "Pass Yds", "player_rush_yds": "Rush Yds",
-    "player_receiving_yds": "Rec Yds", "player_receptions": "Receptions",
+    "player_receptions": "Receptions", "player_receiving_yds": "Rec Yds",
 }
 STAT_KEY = {
     "player_pass_yds": "passYds", "player_rush_yds": "rushYds",
-    "player_receiving_yds": "recYds", "player_receptions": "rec",
+    "player_receptions": "rec", "player_receiving_yds": "recYds",
 }
+STATS = set(STAT_KEY.values())
 
 def save(name, obj):
     p = os.path.join(DATA_DIR, name)
@@ -62,23 +82,63 @@ def get(url, **kw):
 def remaining(r):
     try:
         return int(r.headers.get("x-requests-remaining", -1))
-    except ValueError:
+    except (TypeError, ValueError):
         return -1
 
+def norm_cdf(x):
+    return 0.5 * (1.0 + math.erf(x / math.sqrt(2.0)))
+
+# ---------------- odds ----------------
+
+def unwrap_bookmakers(data):
+    """Normalize event-odds response -> list of bookmaker dicts."""
+    if isinstance(data, list):
+        return [b for b in data if isinstance(b, dict)]
+    if isinstance(data, dict):
+        bms = data.get("bookmakers")
+        if isinstance(bms, list):
+            return [b for b in bms if isinstance(b, dict)]
+        if "markets" in data:
+            return [data]
+        if "message" in data:
+            print("  API error response: %s" % str(data["message"])[:140])
+    return []
+
 def collect_lines():
-    """1 events call + 1 event-odds call per game -> {(market, player): best line}"""
-    r = get("https://api.the-odds-api.com/v4/sports/%s/events/" % SPORT, params={"apiKey": KEY})
+    """1 events call + 1 event-odds call per UPCOMING game -> {(market, player): line}"""
+    r = get("%s/v4/sports/%s/events/" % (API, SPORT), params={"apiKey": KEY})
     if not r:
         return {}, -1
     events = r.json()
-    lines = {}
-    markets = MARKETS.split(",")
+    if not isinstance(events, list):
+        print(" events call returned %s: %s" % (type(events).__name__, str(events)[:140]))
+        return {}, remaining(r)
+    now = datetime.datetime.now(datetime.timezone.utc)
+    lines, markets = {}, MARKETS.split(",")
+    rem = remaining(r)
+    upcoming = 0
     for ev in events:
-        url = "https://api.the-odds-api.com/v4/sports/%s/events/%s/odds" % (SPORT, ev.get("id"))
+        if not isinstance(ev, dict):
+            continue
+        try:
+            start = datetime.datetime.fromisoformat(
+                str(ev.get("commence_time")).replace("Z", "+00:00"))
+            if start <= now:
+                continue  # live or finished: no fresh props
+        except ValueError:
+            pass
+        upcoming += 1
+        eid = str(ev.get("id", ""))
+        home, away = ev.get("home_team", ""), ev.get("away_team", "")
+        if 0 <= rem <= SAFETY:
+            print(" quota guard: %d remaining (SAFETY=%d) after %d games" % (rem, SAFETY, upcoming - 1))
+            break
+        url = "%s/v4/sports/%s/events/%s/odds" % (API, SPORT, eid)
         params = {"apiKey": KEY, "regions": "us", "markets": ",".join(markets),
                   "bookmakers": BOOKS, "oddsFormat": "decimal"}
         r = None
         for _ in range(5):
+            params["markets"] = ",".join(markets)  # rebuild each attempt (stale-join fix)
             try:
                 resp = S.get(url, params=params, timeout=30)
             except requests.RequestException:
@@ -87,118 +147,155 @@ def collect_lines():
                 r = resp
                 break
             if resp.status_code == 422 and "Invalid markets" in resp.text:
-                bad = resp.text.split("Invalid markets:")[1].split('"')[0].split(",")
-                bad = [m.strip() for m in bad if m.strip() in markets]
+                try:
+                    bad = [m.strip() for m in
+                           resp.text.split("Invalid markets:")[1].split('"')[0].split(",")]
+                except IndexError:
+                    break
+                bad = [m for m in bad if m in markets]
                 if bad:
                     markets = [m for m in markets if m not in bad]
-                    print(" dropped invalid market(s): %s" % ", ".join(bad))
+                    print("  dropped invalid market(s): %s" % ", ".join(bad))
                     continue
+                break
+            print("  ev %s -> HTTP %s: %s" % (eid[:8], resp.status_code, resp.text[:140]))
             break
-        if not r:
-            print(" ev %s: no response" % str(ev.get("id",""))[:8])
+        if r is None:
+            print(" ev %s: no response" % eid[:8])
             continue
-        data = r.json()
-        print(" ev %s: type=%s" % (str(ev.get("id",""))[:8], type(data).__name__))
-        if isinstance(data, dict) and "markets" in data:
-            data = [data]
-        if not isinstance(data, list):
-            print(" ev %s DICT: %s" % (str(ev.get("id",""))[:8], str(data)[:200]))
-            continue
-        print(" ev %s: %d books" % (str(ev.get("id",""))[:8], len(data)))
-        for bk in data:
-            if not isinstance(bk, dict):
-                continue
-            for mkt in bk.get("markets", []):
-                for o in mkt.get("outcomes", []):
-                    if o.get("point") is None or o.get("price") is None:
-                        continue
-                    k = (mkt.get("key"), (o.get("name") or "").lower())
-                    if k not in lines or o["price"] > lines[k]["price"]:
-                        lines[k] = {"price": o["price"], "book": bk.get("title"), "point": o["point"]}
         rem = remaining(r)
-        if 0 <= rem < SAFETY:
-            print(" quota guard: %d remaining" % rem)
-            break
-    return lines, remaining(r) if r else -1
+        books = unwrap_bookmakers(r.json())
+        n = 0
+        for bk in books:
+            bkey = bk.get("key", "")
+            for mkt in (bk.get("markets") or []):
+                if not isinstance(mkt, dict):
+                    continue
+                mkey = mkt.get("key")
+                if mkey not in markets:
+                    continue
+                for o in (mkt.get("outcomes") or []):
+                    if not isinstance(o, dict):
+                        continue
+                    # player props: name = "Over"/"Under"; player lives in description
+                    player = str(o.get("description") or o.get("name") or "").strip().lower()
+                    point, price = o.get("point"), o.get("price")
+                    if not player or point is None or price is None:
+                        continue
+                    side = o.get("name") or "?"
+                    k = (mkey, player)
+                    cur = lines.get(k)
+                    if cur is None:
+                        cur = {"point": point, "prices": {}, "books": {},
+                               "home": home, "away": away}
+                        lines[k] = cur
+                    if side not in cur["prices"] or price > cur["prices"][side]:
+                        cur["prices"][side] = price
+                        cur["books"][side] = bkey
+                    n += 1
+        print(" ev %s (%s @ %s): %d books, %d outcomes" % (eid[:8], away[:14], home[:14], len(books), n))
+    print(" events: %d upcoming, collected %d player lines (quota remaining: %s)"
+          % (upcoming, len(lines), rem))
+    return lines, rem
 
-def espn_id(name):
-    r = get("https://sports.core.api.espn.com/v2/sports/football/leagues/nfl/athletes",
-            params={"search": name, "limit": 3})
-    if not r:
+# ---------------- espn ----------------
+
+_AID = {}
+
+def project(games, stat):
+    """Recency-weighted mean of last 5 games. Returns (proj, sigma) or None."""
+    vals = []
+    for g in games:
+        if not isinstance(g, dict):
+            continue
+        try:
+            v = float(g.get(stat))
+        except (TypeError, ValueError):
+            continue
+        if v >= 0:
+            vals.append(v)
+    if len(vals) < 2:
         return None
-    items = r.json().get("items", [])
-    if not items:
+    vals = vals[-5:]
+    w = list(range(1, len(vals) + 1))
+    proj = sum(a * b for a, b in zip(vals, w)) / float(sum(w))
+    sigma = max(statistics.pstdev(vals), 0.25 * proj)
+    if proj <= 0 or sigma <= 0:
         return None
-    ref = items[0].get("$ref", "")
-    return ref.rstrip("/").split("/")[-1] or items[0].get("id")
+    return proj, sigma
 
-def gamelog(eid):
-    r = get("https://sports.core.api.espn.com/v2/sports/football/leagues/nfl/athletes/%s/gamelog" % eid,
-            params={"season": SEASON, "limit": 100})
-    if not r:
-        return []
-    out = []
-    for it in r.json().get("items", []):
-        st = it.get("statistics", {})
-        names = st.get("names", [])
-        stats = {}
-        for blk in st.get("athletes", []):
-            for n, v in zip(names, blk.get("stats", [])):
-                stats[n] = v
-        out.append(stats)
-    return out
+# ---------------- picks ----------------
 
-def project(vals):
-    v = [x for x in vals[-5:] if isinstance(x, (int, float))]
-    if len(v) < 3:
-        return None, None, v
-    w = list(range(1, len(v) + 1))
-    proj = sum(x * wi for x, wi in zip(v, w)) / sum(w)
-    sd = max(statistics.pstdev(v), proj * 0.25, 1)
-    return proj, sd, v
-
-def p_over(proj, sd, line):
-    z = (proj - line) / sd
-    return 0.5 * (1 + math.erf(z / math.sqrt(2)))
+def build_picks(lines):
+    picks = []
+    for display, query, mkts in WATCHLIST:
+        for mkt in mkts:
+            ln = lines.get((mkt, display.lower()))
+            if not ln:
+                continue
+            aid = athlete_id(query)
+            if not aid:
+                print(" %s: no ESPN athlete match for '%s'" % (display, query))
+                continue
+            games = gamelog_games(aid, query)
+            pj = project(games, STAT_KEY.get(mkt))
+            if not pj:
+                print(" %s / %s: only %d usable games" % (display, mkt, len(games)))
+                continue
+            proj, sigma = pj
+            point = float(ln["point"])
+            p_over = norm_cdf((proj - point) / sigma)
+            if p_over >= 0.5:
+                side, p = "Over", p_over
+            else:
+                side, p = "Under", 1.0 - p_over
+            price = ln["prices"].get(side)
+            book = ln["books"].get(side, "")
+            edge = (p - 1.0 / price) if price else 0.0
+            score = p * (1.0 + max(edge, 0.0))
+            picks.append({
+                "rank": 0, "player": display, "market": mkt,
+                "label": MARKET_LABEL.get(mkt, mkt), "side": side,
+                "line": point, "proj": round(proj, 1),
+                "prob": round(p, 3), "score": round(score, 3),
+                "edge": round(edge, 3), "book": book, "price": price,
+                "game": "%s @ %s" % (ln["away"], ln["home"]),
+                "n_games": len(games),
+            })
+            print(" %s %s %s: line %.1f proj %.1f sigma %.1f (%d games)"
+                  " -> P=%.3f edge=%.3f score=%.3f @ %s"
+                  % (display, MARKET_LABEL.get(mkt, mkt), side, point, proj, sigma,
+                     len(games), p, edge, score, book))
+    picks.sort(key=lambda x: -x["score"])
+    for i, pk in enumerate(picks, 1):
+        pk["rank"] = i
+    return picks
 
 def main():
+    probe = len(sys.argv) > 1 and sys.argv[1] == "probe"
     if not KEY:
-        print("ODDS_API_KEY not set - aborting")
-        return
+        print("ODDS_API_KEY not set")
+        sys.exit(1)
     lines, rem = collect_lines()
-    print(" collected %d player lines, %d calls remaining" % (len(lines), rem))
-    picks = []
-    for display, espn_name, markets in WATCHLIST:
-        eid = espn_id(espn_name)
-        if not eid:
-            print(" no espn id for %s" % display)
-            continue
-        logs = gamelog(eid)
-        for market in markets:
-            key = STAT_KEY[market]
-            vals = [l.get(key) for l in logs if l.get(key) is not None]
-            proj, sd, used = project(vals)
-            if proj is None:
-                continue
-            best = lines.get((market, display.lower()))
-            if not best:
-                continue
-            line = best["point"]
-            side = "OVER" if proj > line else "UNDER"
-            p = p_over(proj, sd, line) if side == "OVER" else 1 - p_over(proj, sd, line)
-            implied = 1 / best["price"]
-            edge = p - implied
-            picks.append({
-                "player": display, "market": MARKET_LABEL.get(market, market),
-                "line": line, "side": side, "proj": round(proj, 1),
-                "sd": round(sd, 1), "p_win": round(p, 3),
-                "book": best["book"], "odds": best["price"],
-                "implied": round(implied, 3), "edge": round(edge, 3),
-                "games": len(used), "last5": used,
-            })
-            print(" %s %s: line %s -> %s P=%.2f edge=%+.2f" % (display, market, line, side, p, edge))
-    picks.sort(key=lambda x: x["p_win"] * (1 + max(x["edge"], 0)), reverse=True)
-    save("picks.json", {"generated_at": datetime.datetime.utcnow().isoformat() + "Z", "picks": picks})
+    if not lines:
+        print("no lines collected - keeping last-good data files")
+        return
+    now = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    save("odds_players.json", {
+        "generated_at": now, "quota_remaining": rem,
+        "lines": {"%s|%s" % k: v for k, v in sorted(lines.items())},
+    })
+    if probe:
+        print("probe done (skipping ESPN/picks)")
+        return
+    picks = build_picks(lines)
+    if not picks:
+        print("no picks produced - keeping last-good picks.json")
+        return
+    save("picks.json", {
+        "generated_at": now, "quota_remaining": rem,
+        "n_picks": len(picks), "picks": picks,
+    })
 
 if __name__ == "__main__":
     main()
