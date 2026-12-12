@@ -10,22 +10,27 @@
     h1 { font-size: 1.5rem; margin-bottom: 0.5rem; color: #58a6ff; }
     .meta { font-size: 0.85rem; color: #8b949e; margin-bottom: 1.5rem; }
     table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
-    th { text-align: left; padding: 0.5rem 0.75rem; border-bottom: 2px solid #30363d; color: #58a6ff; font-weight: 600; }
+    th { text-align: left; padding: 0.5rem 0.75rem; border-bottom: 2px solid #30363d; color: #58a6ff; font-weight: 600; cursor: pointer; }
+    th:hover { color: #79c0ff; }
     td { padding: 0.5rem 0.75rem; border-bottom: 1px solid #21262d; }
     tr:hover td { background: #161b22; }
     .over { color: #3fb950; font-weight: 600; }
     .under { color: #f85149; font-weight: 600; }
-    .edge { color: #d29922; }
+    .edge { color: #d29922; font-weight: 600; }
+    .edge.hot { color: #f0883e; }
+    .edge.fire { color: #f85149; }
     .loading { color: #8b949e; padding: 2rem 0; }
     .error { color: #f85149; padding: 2rem 0; }
     a { color: #58a6ff; text-decoration: none; }
     a:hover { text-decoration: underline; }
     .footer { margin-top: 2rem; font-size: 0.8rem; color: #484f58; }
+    .threshold { font-size: 0.8rem; color: #484f58; margin-top: 0.5rem; }
   </style>
 </head>
 <body>
   <h1>NFL Picks</h1>
   <div class="meta" id="meta">Loading...</div>
+  <div class="threshold">Edge = model probability. 55%+ = bet. 60%+ = strong. Sorted by edge (highest first).</div>
   <table>
     <thead>
       <tr>
@@ -54,7 +59,13 @@
         var meta = document.getElementById("meta");
         var body = document.getElementById("body");
         var picks = Array.isArray(data) ? data : (data.picks || []);
-        meta.textContent = picks.length + " picks";
+        picks.forEach(function(p) {
+          var edge = p.edge != null ? p.edge : (p.p_over != null ? p.p_over : (p.prob != null ? p.prob : 0.5));
+          var side = (p.pick || p.side || "").toLowerCase();
+          p._winProb = side.indexOf("under") >= 0 ? (1 - edge) : edge;
+        });
+        picks.sort(function(a, b) { return (b._winProb || 0) - (a._winProb || 0); });
+        meta.textContent = picks.length + " picks (sorted by edge)";
         if (!picks.length) { body.innerHTML = '<tr><td colspan="7" class="loading">No picks.</td></tr>'; return; }
         body.innerHTML = picks.map(function(p) {
           var player = p.player || p.display || p.name || "";
@@ -64,8 +75,9 @@
           var pick = p.pick || p.side || "";
           var side = pick.toLowerCase();
           var cls = side.indexOf("over") >= 0 ? "over" : side.indexOf("under") >= 0 ? "under" : "";
-          var edge = p.edge != null ? p.edge : (p.p_over != null ? p.p_over : (p.prob != null ? p.prob : null));
-          var edgeStr = edge != null ? (edge * 100).toFixed(1) + "%" : "";
+          var wp = p._winProb || 0.5;
+          var edgeCls = wp >= 0.65 ? "fire" : wp >= 0.60 ? "hot" : "edge";
+          var edgeStr = (wp * 100).toFixed(1) + "%";
           var games = p.games != null ? p.games : (p.n != null ? p.n : "");
           var projStr = typeof proj === "number" ? proj.toFixed(1) : proj;
           return '<tr>' +
@@ -74,7 +86,7 @@
             '<td>' + line + '</td>' +
             '<td>' + projStr + '</td>' +
             '<td class="' + cls + '">' + pick + '</td>' +
-            '<td class="edge">' + edgeStr + '</td>' +
+            '<td class="' + edgeCls + '">' + edgeStr + '</td>' +
             '<td>' + games + '</td>' +
             '</tr>';
         }).join("");
