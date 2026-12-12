@@ -290,8 +290,8 @@ if __name__ == "__main__":
         games = gamelog_games(aid, name)
         print("  %d games" % len(games))
         for g in games:
-            print("   %-10s %-6s %-7s pass=%-4s rush=%-4s rec=%-4s" % (
-                g["date"], g["opp"], g["result"],
-                g["passYds"], g["rushYds"], g["recYds"]))
-        for stat in ("passYds", "rushYds", "recYds"):
+            print("   event %-10s pass=%-4s rush=%-4s rec=%-4s recYds=%-4s" % (
+                g.get("eventId"), g.get("passYds"), g.get("rushYds"),
+                g.get("rec"), g.get("recYds")))
+        for stat in ("passYds", "rushYds", "rec", "recYds"):
             print("    project %-8s = %s" % (stat, project(games, stat)))
