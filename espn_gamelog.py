@@ -83,6 +83,14 @@ def _date_key(s):
 
 # ---- 1. name -> athlete id (roster map) -------------------------------------
 _ROSTER = None
+def _pos_is_offense(idmap, nm):
+    """True if the id currently mapped for nm is an offensive player.
+    Uses _ROSTER_POS side-index built during build_roster_map."""
+    return _ROSTER_POS.get(idmap.get(nm)) in ("offense", "off")
+
+
+_ROSTER_POS = {}
+
 def build_roster_map(force=False):
     global _ROSTER
     if _ROSTER is not None and not force:
@@ -94,6 +102,7 @@ def build_roster_map(force=False):
         except Exception:
             pass
     idmap = {}
+    _ROSTER_POS.clear()
     for t in TEAMS:
         r = get(ROSTER_URL % t, headers=UA)
         if r is None or r.status_code != 200:
@@ -104,10 +113,17 @@ def build_roster_map(force=False):
         except Exception:
             continue
         for group in j.get("athletes", []):
+            pos = (group.get("position") or "").lower()
+            if pos == "practicesquad":
+                continue  # practice-squadders have no gamelog; never shadow active players
             for a in group.get("items", []):
                 nm = _norm(a.get("fullName") or a.get("displayName"))
                 if nm and a.get("id") is not None:
-                    idmap.setdefault(nm, str(a["id"]))
+                    # prefer offense on name collision (WR/TE/RB/QB over DEF/ST)
+                    if nm in idmap and pos not in ("offense", "off") and                        not _pos_is_offense(idmap, nm):
+                        continue
+                    idmap[nm] = str(a["id"])
+                    _ROSTER_POS[idmap[nm]] = pos
         time.sleep(0.2)
     os.makedirs(DATA, exist_ok=True)
     json.dump(idmap, open(path, "w"))
