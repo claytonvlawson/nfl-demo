@@ -24,12 +24,17 @@ jobs:
       - name: Run picks
         env:
           ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
+        # The Odds API key has been returning 401 since 2026-12-14; player_picks.py
+        # keeps last-good in that case, so this job is a no-op until the key is
+        # replaced. picks_live.py (DraftKings board, local only) is the current
+        # path - see README.
         run: python player_picks.py
       - name: Commit & push
         run: |
           git config user.name "nfl-bot"
           git config user.email "nfl-bot@users.noreply.github.com"
-          git add data/picks.json data/odds_players.json
+          mkdir -p docs/data && cp -f data/picks.json docs/data/picks.json
+          git add data/picks.json data/odds_players.json docs/data/picks.json
           git diff --staged --quiet || git commit -m "picks: auto-update $(date -u +'%Y-%m-%d %H:%M UTC')"
           git pull --rebase
           git push

@@ -268,8 +268,23 @@ def gamelog_games(aid, name=""):
     if not idx:
         print("  gamelog %s no mapped columns (names=%s)" % (aid, names[:4]))
         return []
+    # ESPN returns gamelog events NEWEST first; every consumer here indexes
+    # games[-5:] as "the last five", so normalise to oldest -> newest. The HTML
+    # parser sorts by the row's date; the JSON feed has no date, so order by
+    # eventId, which climbs with the week inside a season.
+    evs = _events_from(j)
+
+    def _eid(e):
+        try:
+            return int(e.get("eventId"))
+        except (TypeError, ValueError):
+            return 0
+
+    if evs and _eid(evs[0]) > _eid(evs[-1]):
+        evs = list(reversed(evs))
+
     games = []
-    for e in _events_from(j):
+    for e in evs:
         st = e.get("stats")
         if not isinstance(st, list) or len(st) != len(names):
             continue

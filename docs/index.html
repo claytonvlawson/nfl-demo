@@ -1,100 +1,228 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>NFL Picks</title>
-  <style>
-    * { margin: 0; padding: 0; box-sizing: border-box; }
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0d1117; color: #c9d1d9; padding: 2rem; max-width: 900px; margin: 0 auto; }
-    h1 { font-size: 1.5rem; margin-bottom: 0.5rem; color: #58a6ff; }
-    .meta { font-size: 0.85rem; color: #8b949e; margin-bottom: 1.5rem; }
-    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
-    th { text-align: left; padding: 0.5rem 0.75rem; border-bottom: 2px solid #30363d; color: #58a6ff; font-weight: 600; cursor: pointer; }
-    th:hover { color: #79c0ff; }
-    td { padding: 0.5rem 0.75rem; border-bottom: 1px solid #21262d; }
-    tr:hover td { background: #161b22; }
-    .over { color: #3fb950; font-weight: 600; }
-    .under { color: #f85149; font-weight: 600; }
-    .edge { color: #d29922; font-weight: 600; }
-    .edge.hot { color: #f0883e; }
-    .edge.fire { color: #f85149; }
-    .loading { color: #8b949e; padding: 2rem 0; }
-    .error { color: #f85149; padding: 2rem 0; }
-    a { color: #58a6ff; text-decoration: none; }
-    a:hover { text-decoration: underline; }
-    .footer { margin-top: 2rem; font-size: 0.8rem; color: #484f58; }
-    .threshold { font-size: 0.8rem; color: #484f58; margin-top: 0.5rem; }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NFL Week 15 · slate, model picks, playoff picture</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0d1117; color: #c9d1d9; padding: 2rem 1.25rem 3rem; max-width: 1020px; margin: 0 auto; line-height: 1.45; }
+  h1 { font-size: 1.6rem; color: #58a6ff; margin-bottom: .35rem; letter-spacing: -.01em; }
+  h2 { font-size: 1.05rem; color: #f0f6fc; margin: 2.25rem 0 .35rem; }
+  h2 .sub { font-weight: 400; color: #8b949e; font-size: .82rem; margin-left: .4rem; }
+  .meta { font-size: .84rem; color: #8b949e; }
+  .note { font-size: .78rem; color: #6e7681; margin: .5rem 0 1rem; max-width: 62ch; }
+  table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+  th { text-align: left; padding: .5rem .6rem; border-bottom: 2px solid #30363d; color: #58a6ff; font-weight: 600; font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; }
+  td { padding: .5rem .6rem; border-bottom: 1px solid #21262d; vertical-align: middle; }
+  tr:hover td { background: #161b22; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .dim { color: #8b949e; }
+  .team { display: flex; align-items: center; gap: .45rem; white-space: nowrap; }
+  .team img { width: 22px; height: 22px; object-fit: contain; }
+  .rec { color: #8b949e; font-size: .78rem; }
+  .day { color: #d29922; font-size: .76rem; text-transform: uppercase; letter-spacing: .07em; margin: 1.1rem 0 .35rem; }
+  .over { color: #3fb950; font-weight: 600; }
+  .edge { color: #d29922; font-weight: 600; }
+  .edge.hot { color: #f0883e; }
+  .pick-row td { background: #0f141b; }
+  .conf { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-top: .75rem; }
+  .conf h3 { font-size: .8rem; text-transform: uppercase; letter-spacing: .07em; color: #8b949e; margin-bottom: .5rem; }
+  .seed { display: grid; grid-template-columns: 22px 22px 1fr auto; gap: .5rem; align-items: center; padding: .34rem 0; border-bottom: 1px solid #21262d; font-size: .86rem; }
+  .seed .n { color: #6e7681; font-variant-numeric: tabular-nums; font-size: .78rem; }
+  .seed .n.div { color: #58a6ff; font-weight: 700; }
+  .seed img { width: 20px; height: 20px; object-fit: contain; }
+  .seed .r { color: #8b949e; font-size: .78rem; font-variant-numeric: tabular-nums; }
+  .badge { font-size: .62rem; font-weight: 700; padding: .1rem .3rem; border-radius: 3px; margin-left: .3rem; vertical-align: 1px; letter-spacing: .03em; }
+  .b-clinch { background: #12341f; color: #3fb950; border: 1px solid #238636; }
+  .b-out { background: #3d1214; color: #f85149; border: 1px solid #a3272b; }
+  .bubble { margin-top: .5rem; font-size: .78rem; color: #6e7681; }
+  .bracket { font-size: .82rem; color: #8b949e; margin-top: .6rem; }
+  .bracket span.pair { display: inline-block; white-space: nowrap; margin-right: .55rem; }
+  .finals { display: grid; grid-template-columns: repeat(3, 1fr); gap: .18rem .9rem; font-size: .8rem; color: #8b949e; margin-top: .2rem; }
+  .finals b { color: #c9d1d9; font-weight: 600; }
+  .bracket b { color: #c9d1d9; font-weight: 600; }
+  .footer { margin-top: 2.5rem; font-size: .76rem; color: #484f58; border-top: 1px solid #21262d; padding-top: .75rem; }
+  .footer a { color: #58a6ff; text-decoration: none; }
+  .footer a:hover { text-decoration: underline; }
+  .loading { color: #8b949e; padding: 1rem 0; font-size: .85rem; }
+  .error { color: #f85149; padding: 1rem 0; font-size: .85rem; }
+  @media (max-width: 720px) {
+    .conf { grid-template-columns: 1fr; gap: 1.25rem; }
+    th.hide, td.hide { display: none; }
+  }
+</style>
 </head>
 <body>
-  <h1>NFL Picks</h1>
-  <div class="meta" id="meta">Loading...</div>
-  <div class="threshold">Edge = model probability. 55%+ = bet. 60%+ = strong. Sorted by edge (highest first).</div>
-  <table>
-    <thead>
-      <tr>
-        <th>Player</th>
-        <th>Market</th>
-        <th>Line</th>
-        <th>Proj</th>
-        <th>Pick</th>
-        <th>Edge</th>
-        <th>Games</th>
-      </tr>
-    </thead>
-    <tbody id="body">
-      <tr><td colspan="7" class="loading">Loading picks...</td></tr>
-    </tbody>
-  </table>
+  <h1>NFL Week 15</h1>
+  <div class="meta" id="meta">Loading…</div>
+  <p class="note">Slate, model picks and the playoff picture, all rebuilt from ESPN and the DraftKings board on every refresh. Data files: <a href="data/week15.json">week15.json</a>, <a href="data/picks.json">picks.json</a>, <a href="data/playoffs.json">playoffs.json</a>.</p>
+
+  <h2>This weekend's slate <span class="sub" id="slate-sub"></span></h2>
+  <p class="note">Lines are DraftKings via ESPN, as of the refresh stamp above. Kickoffs in Eastern time.</p>
+  <div id="slate"><div class="loading">Loading slate…</div></div>
+
+  <h2>Model picks <span class="sub" id="picks-sub"></span></h2>
+  <p class="note">Projection is a recency-weighted mean of the last five games blended with the last-eight median; win probability is a normal model on that player's own game-to-game spread. DraftKings sells ladders, so the threshold is the line: every pick is an Over. Edge is measured against the devigged price and capped at 15 points, because a bigger disagreement is usually a missing variable (opponent, usage, injury) rather than a market mistake.</p>
+  <div id="picks"><div class="loading">Loading picks…</div></div>
+
+  <h2>Playoff picture <span class="sub">if the bracket started today</span></h2>
+  <p class="note">Seeds 1 to 4 are the division leaders, 5 to 7 are wild cards, straight from ESPN's standings. Marks: z home field, y division, x wild card, e eliminated.</p>
+  <div id="playoffs"><div class="loading">Loading playoffs…</div></div>
+
   <div class="footer">
-    Source: <a href="https://github.com/claytonvlawson/nfl-demo">claytonvlawson/nfl-demo</a>
-    · <a href="https://raw.githubusercontent.com/claytonvlawson/nfl-demo/main/data/picks.json">picks.json</a>
+    Sources: ESPN standings, scoreboard and athlete game logs; DraftKings board (no key, no login).
+    Model and page source: <a href="https://github.com/claytonvlawson/nfl-demo">claytonvlawson/nfl-demo</a>.
+    <span id="stamp"></span>
   </div>
-  <script>
-    var URL = "https://raw.githubusercontent.com/claytonvlawson/nfl-demo/main/data/picks.json";
-    fetch(URL)
-      .then(function(r) { if (!r.ok) throw new Error(r.status); return r.json(); })
-      .then(function(data) {
-        var meta = document.getElementById("meta");
-        var body = document.getElementById("body");
-        var picks = Array.isArray(data) ? data : (data.picks || []);
-        picks.forEach(function(p) {
-          var edge = p.edge != null ? p.edge : (p.p_over != null ? p.p_over : (p.prob != null ? p.prob : 0.5));
-          var side = (p.pick || p.side || "").toLowerCase();
-          p._winProb = side.indexOf("under") >= 0 ? (1 - edge) : edge;
-        });
-        picks.sort(function(a, b) { return (b._winProb || 0) - (a._winProb || 0); });
-        meta.textContent = picks.length + " picks (sorted by edge)";
-        if (!picks.length) { body.innerHTML = '<tr><td colspan="7" class="loading">No picks.</td></tr>'; return; }
-        body.innerHTML = picks.map(function(p) {
-          var player = p.player || p.display || p.name || "";
-          var market = (p.market || p.mkt || "").replace("player_", "").replace(/_/g, " ");
-          var line = p.line != null ? p.line : (p.point != null ? p.point : "");
-          var proj = p.proj != null ? p.proj : (p.projected != null ? p.projected : "");
-          var pick = p.pick || p.side || "";
-          var side = pick.toLowerCase();
-          var cls = side.indexOf("over") >= 0 ? "over" : side.indexOf("under") >= 0 ? "under" : "";
-          var wp = p._winProb || 0.5;
-          var edgeCls = wp >= 0.65 ? "fire" : wp >= 0.60 ? "hot" : "edge";
-          var edgeStr = (wp * 100).toFixed(1) + "%";
-          var games = p.games != null ? p.games : (p.n != null ? p.n : "");
-          var projStr = typeof proj === "number" ? proj.toFixed(1) : proj;
-          return '<tr>' +
-            '<td>' + player + '</td>' +
-            '<td>' + market + '</td>' +
-            '<td>' + line + '</td>' +
-            '<td>' + projStr + '</td>' +
-            '<td class="' + cls + '">' + pick + '</td>' +
-            '<td class="' + edgeCls + '">' + edgeStr + '</td>' +
-            '<td>' + games + '</td>' +
-            '</tr>';
-        }).join("");
-      })
-      .catch(function(err) {
-        document.getElementById("meta").textContent = "Error";
-        document.getElementById("body").innerHTML = '<tr><td colspan="7" class="error">Failed to load: ' + err.message + '</td></tr>';
-      });
-  </script>
+
+<script>
+var RT = "America/New_York";
+
+function esc(s) {
+  return (s == null ? "" : String(s)).replace(/[&<>"]/g, function (c) {
+    return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
+  });
+}
+
+function fmtKick(iso) {
+  var d = new Date(iso);
+  return d.toLocaleString("en-US", { timeZone: RT, weekday: "short", hour: "numeric", minute: "2-digit" });
+}
+function fmtTime(iso) {
+  return new Date(iso).toLocaleTimeString("en-US", { timeZone: RT, hour: "numeric", minute: "2-digit" });
+}
+function fmtDay(iso) {
+  return new Date(iso + "T12:00:00Z").toLocaleDateString("en-US", { timeZone: "UTC", weekday: "long", month: "short", day: "numeric" });
+}
+function teamCell(t) {
+  return '<div class="team">' + (t.logo ? '<img src="' + esc(t.logo) + '" alt="">' : "") +
+    '<span>' + esc(t.abbr) + '</span><span class="rec">' + esc(t.record || "") + "</span></div>";
+}
+function get(url) {
+  return fetch(url + "?t=" + Date.now(), { cache: "no-store" }).then(function (r) {
+    if (!r.ok) throw new Error(url + " " + r.status);
+    return r.json();
+  });
+}
+
+/* ---------- slate ---------- */
+function renderSlate(d) {
+  var el = document.getElementById("slate");
+  var sun = 0;
+  var html = "";
+  d.days.forEach(function (day) {
+    var rows = day.games.map(function (g) {
+      var when = g.status === "pre" ? fmtTime(g.kickoff) : (g.status === "in" ? "LIVE" : "Final");
+      var sunday = new Date(g.kickoff).toLocaleDateString("en-US", { timeZone: RT, weekday: "short" }) === "Sun";
+      if (sunday) sun++;
+      return '<tr' + (sunday ? ' class="pick-row"' : "") + '>' +
+        '<td class="dim" style="white-space:nowrap">' + esc(when) + "</td>" +
+        "<td>" + teamCell(g.away) + "</td>" +
+        "<td>" + teamCell(g.home) + "</td>" +
+        '<td class="num" style="white-space:nowrap">' + esc(g.line || "") + "</td>" +
+        '<td class="num">' + (g.total != null ? esc(g.total) : "") + "</td>" +
+
+        '<td class="hide dim" style="font-size:.76rem">' + esc(g.tv || "") + "</td>" +
+        "</tr>";
+    }).join("");
+    html += '<div class="day">' + esc(fmtDay(day.date)) + "</div>" +
+      '<table><thead><tr><th style="width:64px">Time</th><th>Away</th><th>Home</th>' +
+      '<th class="num" style="width:86px">Line</th><th class="num" style="width:60px">Total</th>' +
+      '<th class="hide" style="width:130px">TV</th></tr></thead>' +
+      "<tbody>" + rows + "</tbody></table>";
+  });
+  el.innerHTML = html;
+  document.getElementById("slate-sub").textContent =
+    d.days.reduce(function (n, x) { return n + x.games.length; }, 0) + " games, " + sun + " on Sunday";
+  var lw = d.last_week;
+  if (lw && lw.games.length) {
+    var fin = lw.games.map(function (g) {
+      var a = esc(g.away), h = esc(g.home);
+      var aw = esc(g.awayScore), hw = esc(g.homeScore);
+      return "<div>" +
+        (g.awayWin ? "<b>" + a + " " + aw + "</b> at " + h + " " + hw
+                   : a + " " + aw + " at <b>" + h + " " + hw + "</b>") +
+        (g.ot ? ' <span class="dim">OT</span>' : "") + "</div>";
+    }).join("");
+    el.insertAdjacentHTML("beforeend",
+      '<div class="day">Week ' + lw.week + " finals</div><div class=\"finals\">" + fin + "</div>");
+  }
+}
+
+/* ---------- picks ---------- */
+function renderPicks(d) {
+  var el = document.getElementById("picks");
+  var picks = d.picks || [];
+  document.getElementById("picks-sub").textContent =
+    picks.length + " picks · board " + new Date(d.generated_at).toLocaleString("en-US", { timeZone: RT, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  if (!picks.length) { el.innerHTML = '<div class="loading">No picks. Run picks_live.py.</div>'; return; }
+  el.innerHTML = "<table><thead><tr><th>#</th><th>Player</th><th>Market</th>" +
+    '<th class="num">Line</th><th class="num">Proj</th><th class="num">P(win)</th>' +
+    '<th class="num hide">Price</th><th class="num">Edge</th><th class="hide">Game</th></tr></thead><tbody>' +
+    picks.map(function (p) {
+      var cls = "edge" + (p.edge >= 0.12 ? " hot" : "");
+      var price = p.american > 0 ? "+" + p.american : p.american;
+      return "<tr>" +
+        '<td class="dim">' + p.rank + "</td>" +
+        "<td><b>" + esc(p.player) + "</b></td>" +
+        '<td class="dim">' + esc(p.label) + ' <span class="over">' + esc(p.side) + "</span></td>" +
+        '<td class="num">' + p.line + "+</td>" +
+        '<td class="num dim">' + p.proj + "</td>" +
+        '<td class="num">' + Math.round(p.prob * 100) + "%</td>" +
+        '<td class="num hide dim">' + esc(price) + "</td>" +
+        '<td class="num ' + cls + '">+' + (p.edge * 100).toFixed(1) + "%</td>" +
+        '<td class="hide dim" style="font-size:.76rem">' + esc(p.game) + "</td>" +
+        "</tr>";
+    }).join("") + "</tbody></table>";
+}
+
+/* ---------- playoffs ---------- */
+function confBlock(rows, matchups, label) {
+  var seeds = rows.filter(function (r) { return r.seed; });
+  var out = seeds.filter(function (r) { return r.clinch === "e"; });
+  var lines = seeds.map(function (r) {
+    var badge = "";
+    if (r.clinch && r.clinch !== "e") badge = '<span class="badge b-clinch">' + esc((r.clinchText || r.clinch).toUpperCase()) + "</span>";
+    if (r.clinch === "e") badge = '<span class="badge b-out">OUT</span>';
+    return '<div class="seed">' +
+      '<span class="n' + (r.seed <= 4 ? " div" : "") + '">' + r.seed + "</span>" +
+      (r.logo ? '<img src="' + esc(r.logo) + '" alt="">' : "<span></span>") +
+      "<span>" + esc(r.abbr) + badge + "</span>" +
+      '<span class="r">' + esc(r.record) + " · " + esc(r.streak || "") + "</span></div>";
+  }).join("");
+  var pairs = (matchups || []).map(function (m) {
+    return '<span class="pair"><b>' + esc(m.hi.abbr) + "</b> (" + m.hi.seed + ") vs <b>" +
+      esc(m.lo.abbr) + "</b> (" + m.lo.seed + ")</span>";
+  }).join("");
+  var bye = seeds[0] ? '<span class="pair"><b>' + esc(seeds[0].abbr) + "</b> (" + seeds[0].seed + ") bye</span>" : "";
+  return '<div><h3>' + esc(label) + "</h3>" + lines +
+    (out.length ? '<div class="bubble">Eliminated: ' + out.map(function (r) { return esc(r.abbr); }).join(", ") + "</div>" : "") +
+    '<div class="bracket">Wild card: ' + bye + pairs + "</div></div>";
+}
+
+function renderPlayoffs(d) {
+  document.getElementById("playoffs").innerHTML =
+    '<div class="conf">' + confBlock(d.afc, d.afc_matchups, "AFC") +
+    confBlock(d.nfc, d.nfc_matchups, "NFC") + "</div>";
+}
+
+/* ---------- boot ---------- */
+Promise.all([get("data/week15.json"), get("data/picks.json"), get("data/playoffs.json")])
+  .then(function (r) {
+    var stamp = new Date(r[0].generated_at);
+    document.getElementById("meta").textContent =
+      "2026 season · Week 15 · stats through Week " + r[0].last_week.week +
+      " · refreshed " + stamp.toLocaleString("en-US", { timeZone: RT, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) + " ET";
+    document.getElementById("stamp").textContent =
+      "Updated " + stamp.toISOString().slice(0, 16).replace("T", " ") + " UTC.";
+    renderSlate(r[0]);
+    renderPicks(r[1]);
+    renderPlayoffs(r[2]);
+  })
+  .catch(function (e) {
+    document.getElementById("meta").innerHTML = '<span class="error">Failed to load: ' + esc(e.message) + "</span>";
+  });
+</script>
 </body>
 </html>
